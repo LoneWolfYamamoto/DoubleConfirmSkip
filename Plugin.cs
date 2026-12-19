@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.0 "Skip Double Confirmations" (SharpPluginLoader 2.0, MHW:IB 15.23 = revision 421810)
+// DoubleConfirmSkip 1.0.1 "Skip Double Confirmations" (SharpPluginLoader 2.0, MHW:IB 15.23 = revision 421810)
 //
 // One plugin with three independent parts:
 //   yes/no prompts (YesNoPart.cs)  remembers a Yes/No prompt the player answered "Yes" once and from then on answers it
@@ -108,7 +108,7 @@ namespace DoubleConfirmSkip
     {
         public string Name => "DoubleConfirmSkip";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.0";
+        private const string Ver = "1.0.1";
 
         // hook signatures (four register arguments passed through unchanged)
         public delegate nint DisplayYesNoDialogFn(nint gui, nint request, nint a3, nint a4);

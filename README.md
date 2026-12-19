@@ -1,4 +1,4 @@
-# Skip Double Confirmations (DoubleConfirmSkip) 1.0.0
+# Skip Double Confirmations (DoubleConfirmSkip) 1.0.1
 
 Once you answer a Yes/No prompt Yes, the mod remembers it and from then on answers Yes for you without showing it (prompts about save data and re-creating your character or Palico are never answered automatically). It also presses the accept button on quest tickets and makes the follow-up choice after Abandon Quest for you.
 
@@ -6,7 +6,7 @@ Once you answer a Yes/No prompt Yes, the mod remembers it and from then on answe
 
 - When you answer a Yes/No prompt with Yes once, the mod remembers that prompt. From then on it answers Yes for you without showing the prompt.
 - On a quest ticket, it presses the accept button for you. After you choose Abandon Quest in the start menu, it makes the follow-up choice for you: the option that takes you back to your base.
-- Prompts about save data (deleting, overwriting and similar on the title screen, and overwriting or damaged data when saving and loading), resetting the options to their defaults, and re-creating your character or Palico are never answered automatically, whatever the settings. Prompts such as selling, giving up on obtaining an item and using Steamworks fuel are always shown with the default settings.
+- Prompts about save data (deleting, overwriting and similar on the title screen, and overwriting or damaged data when saving and loading), resetting the options to their defaults, and re-creating your character or Palico are never answered automatically, whatever the settings. Prompts such as selling at a shop or from the item box, giving up on obtaining an item and using Steamworks fuel are always shown with the default settings. The sell prompt on the quest reward screen is not one of them (see Compatibility).
 - If you answer a new prompt with No or Cancel, it is not remembered and is shown every time. To have it remembered later, wait until it appears again, then press `Shift` and keep holding it while you choose Yes. Holding `Shift` from before the prompt appeared (while running, for example) does not count.
 
 ## Requirements
@@ -57,7 +57,7 @@ Install it and it works.
 Numbers for `AskKeys`: write each entry in quotes exactly as shown, including any `&<...>` part. The number of any other prompt is the part before `|` in its entry name (the quoted text before the colon) in `DoubleConfirmSkip_learned.json` or `DoubleConfirmSkip_declined.json`.
 
 - Shown by default: `exe+0x32209D8` selling for zenny, `exe+0x3461570` selling from the item box, `exe+0x347B180` giving up on obtaining an item, `exe+0x2FCD590` Steamworks (using fuel and similar).
-- Remembered after one Yes, like any other prompt: `exe+0x33B5A80` sending an SOS, `exe+0x3481FA0` quitting the game (start menu), `exe+0x3481F70` returning to the title screen (start menu), `exe+0x3481F40` saving (start menu, also right after quitting), `exe+0x34874A0` quitting the game (title screen), `exe+0x2FAF338` saving, `exe+0x347FF18` saving (quest reward screen), `exe+0x348AFD0` using a Gourmet Voucher, `exe+0x346CB68&<STYL MOJI_YELLOW_DEFAULT>` making a smithy upgrade that cannot be rolled back, `exe+0x348B420&<STYL MOJI_RED_DEFAULT>` joining a quest with a red warning.
+- Remembered after one Yes, like any other prompt: `exe+0x347FF78` selling on the quest reward screen, `exe+0x33B5A80` sending an SOS, `exe+0x3481FA0` quitting the game (start menu), `exe+0x3481F70` returning to the title screen (start menu), `exe+0x3481F40` saving (start menu, also right after quitting), `exe+0x34874A0` quitting the game (title screen), `exe+0x2FAF338` saving, `exe+0x347FF18` saving (quest reward screen), `exe+0x348AFD0` using a Gourmet Voucher, `exe+0x346CB68&<STYL MOJI_YELLOW_DEFAULT>` making a smithy upgrade that cannot be rolled back, `exe+0x348B420&<STYL MOJI_RED_DEFAULT>` joining a quest with a red warning.
 
 ## Multiplayer
 
@@ -71,9 +71,13 @@ Numbers for `AskKeys`: write each entry in quotes exactly as shown, including an
 - If you remove a sell prompt from `AskKeys` and answer it Yes once, items are sold without that prompt from then on, even for a different amount.
 - Prompts such as sending an SOS, quitting the game or returning to the title screen, saving, using a Gourmet Voucher, making a smithy upgrade that cannot be rolled back, and joining a quest with a red warning are answered Yes automatically after you answer Yes once, like any other prompt. For example, once the quit prompt is remembered, choosing to quit in the start menu ends the game at once. To have one shown every time, add its number to `AskKeys`. The numbers are listed under Settings.
 
+## Works well with
+
+- **ModMenu** (an in-game menu opened with F5): switch the Yes/No, quest ticket and Abandon Quest parts on or off one by one during play, and change `AcceptOwn`, `AcceptJoin`, `AcceptDelayFrames` and `RetireOnlySolo`. If `Enabled` was `false` at game start, it cannot be turned on until the next game start.
+
 ## Compatibility
 
-- QuestEndAuto (moves through the screens after a quest automatically): use it with the sell prompts kept in `AskKeys` (the default). If you remove them and a sell prompt is remembered even once, the items on a page left to you because the item box is full may be sold without a prompt.
+- **QuestEndAuto** (moves through the screens after a quest automatically): the reward screen's sell prompt (`exe+0x347FF78`) is not in the default `AskKeys`. Once you answer it Yes, the items on a page left to you because the item box is full are sold without a prompt from then on. To be asked every time, add `exe+0x347FF78` to `AskKeys`. From 1.0.1, an automatic Yes to that prompt is dropped when its reward page was already left or emptied in the meantime (for example by `SellOverflow` in QuestEndAuto 1.1.0 or later), so the reward screen never moves on twice; dropping it is the same as answering No.
 
 ## Uninstallation
 
@@ -111,7 +115,7 @@ Source: https://github.com/LoneWolfYamamoto/DoubleConfirmSkip
 
 - はい/いいえの確認で一度はいを選ぶと、その確認を覚えます。次からは確認を出さずに、はいと答えます。
 - クエストの受注のチケットで、受注するボタンを自動で押します。スタートメニューでクエストリセットを選んだあとに出る 2 回目の選択では、拠点から再開の項目を自動で選びます。
-- セーブデータの確認（タイトル画面での削除や上書きなど、セーブと読み込みでの上書きや壊れたデータ）、オプションを初期設定に戻す確認、キャラクターとオトモの作り直しの確認は、どの設定でも自動にしません。売却、アイテムの入手をあきらめる、蒸気機関の燃料を使う、といった確認は、初期設定ではいつも出します。
+- セーブデータの確認（タイトル画面での削除や上書きなど、セーブと読み込みでの上書きや壊れたデータ）、オプションを初期設定に戻す確認、キャラクターとオトモの作り直しの確認は、どの設定でも自動にしません。店とアイテムボックスでの売却、アイテムの入手をあきらめる、蒸気機関の燃料を使う、といった確認は、初期設定ではいつも出します。クエストの報酬画面での売却の確認は、これに入りません（他の MOD との併用を見てください）。
 - 初めての確認でいいえかキャンセルを選ぶと、その確認は覚えず、毎回出します。あとで覚えさせたいときは、次にその確認が出てから `Shift` を押し、押したままはいを選びます。確認が出る前から押していた `Shift`（走っているときなど）は数えません。
 
 ### 使い方
@@ -146,9 +150,13 @@ Source: https://github.com/LoneWolfYamamoto/DoubleConfirmSkip
 - 売却の確認を `AskKeys` から外して一度はいを選ぶと、そのあとは金額が違っても、確認なしで売却されます。
 - 救難信号を出す、ゲームの終了やタイトルへ戻る、セーブ、高級お食事券を使う、強化の巻き戻しができなくなる、赤い字の注意が付いたクエストに参加する、といった確認も、ほかの確認と同じく、一度はいを選ぶと次から自動ではいになります。たとえば、ゲームの終了を覚えると、スタートメニューで選ぶだけでゲームが終わります。いつも出したいときは、その確認の番号を `AskKeys` に足します。番号の一覧は上の英語の Settings にあります。
 
+### おすすめの組み合わせ
+
+- ModMenu（F5 で開く MOD 切り替えメニュー）：はい/いいえの確認、クエストの受注、クエストリセットの 2 回目の選択を、ゲームの途中でそれぞれオン/オフでき、`AcceptOwn`、`AcceptJoin`、`AcceptDelayFrames`、`RetireOnlySolo` も変えられます。起動時に `Enabled` が `false` だった場合は、次の起動までオンにできません。
+
 ### 他の MOD との併用
 
-- QuestEndAuto（クエスト終了後の画面を自動で進める MOD）：売却の確認は `AskKeys` に残したまま（初期設定のまま）使ってください。外して売却の確認を一度でも覚えると、ボックスが満杯で手動に任されたページの品が、確認なしで売られるおそれがあります。
+- QuestEndAuto（クエスト終了後の画面を自動で進める MOD）：報酬画面の売却の確認は、初期設定の `AskKeys` に入っていません。一度はいと答えると、それからは、ボックスが満杯で手動に任されたページの品が確認なしで売られます。毎回確認したいときは、その確認の番号を `AskKeys` に足してください。番号の一覧は上の英語の Settings にあります。1.0.1 から、その確認への自動のはいは、待つ間に報酬のページが進んだり空になったりしていたら（QuestEndAuto 1.1.0 以降の `SellOverflow` など）、答えずに捨てます。報酬画面が 2 回進むことはありません。捨てるのはいいえと答えるのと同じです。
 
 ### クレジット
 

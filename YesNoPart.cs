@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.0, yes/no part.
+// DoubleConfirmSkip 1.0.1, yes/no part.
 //
 // The game shows every Yes/No question through sMhGUI::DisplayYesNoDialog(sMhGUI*, request*) at RVA 0x1AE2050
 // (SharpPluginLoader: "Gui:DisplayYesNoDialog"). The request (0x90 bytes, copied by the game) holds the text at +0x08,
@@ -228,7 +228,9 @@ namespace DoubleConfirmSkip
                         // the question is answered on a later frame (RunQueue) and not shown now
                         lock (Owner._lock) _queue.Add(rec);
                         // like the "remembered" line, it would come right before the menu or loading screen the Yes starts
-                        if (c.ChatOnAuto) Owner.Chat.Defer(Texts.Get("yn.auto", Env.En, "text", ChatText(rec.Text, rec.Key)));
+                        // (1.0.1: for the reward screen's sell prompt only when it is really answered, see RunQueue)
+                        if (c.ChatOnAuto && Mem.P(rec.Copy) != Env.Exe + RewardSellVtRva)
+                            Owner.Chat.Defer(Texts.Get("yn.auto", Env.En, "text", ChatText(rec.Text, rec.Key)));
                     }
                 }
             }
@@ -651,7 +653,9 @@ namespace DoubleConfirmSkip
 
         // ---------- automatic answers (on a later frame, from OnUpdate) ----------
         // Always delivered, even when the part or the master switch was turned off meanwhile: the question was already
-        // suppressed, and dropping the answer would leave the game waiting.
+        // suppressed, and dropping the answer would leave the game waiting. One exception (1.0.1): the reward screen's
+        // sell prompt is dropped when its item page was left or emptied meanwhile; the game does not wait for it (its
+        // sell does nothing for an answer other than 0), so dropping it is the same as "No".
         private readonly List<Rec> _queue = new();
 
         internal void RunQueue()
@@ -674,11 +678,41 @@ namespace DoubleConfirmSkip
                 long vt = Mem.P(r.Copy);
                 long fCall = Mem.P(vt + 0x10);
                 if (!Env.InExe(fCall)) { W($"auto answer skipped for {r.Key}: call function not in the exe"); continue; }
+                if (vt == Env.Exe + RewardSellVtRva && !RewardSellStillOpen(r.Copy, out var why))
+                {
+                    // 1.0.1: the reward screen's sell prompt was answered on a later frame; if the page was left or emptied
+                    // meanwhile (by another mod such as QuestEndAuto, or by the game), the game's sell would only move the
+                    // reward screen on a second time and skip a page. Not answered, and nothing is waiting for it.
+                    W($"auto answer dropped for {r.Key}: {why}");
+                    Release(r);
+                    continue;
+                }
                 u[0] = r.U; u[1] = 0; a[0] = 0; a[1] = 0;
                 W($"auto answer Yes: {r.Key} u={r.U}");
+                if (vt == Env.Exe + RewardSellVtRva && (c?.ChatOnAuto ?? false))
+                    Owner.Chat.Defer(Texts.Get("yn.auto", Env.En, "text", ChatText(r.Text, r.Key)));
                 ((delegate* unmanaged<nint, nint, nint, void>)fCall)(r.Copy, (nint)u, (nint)a);
                 Release(r);
             }
+        }
+
+        // The item pages' sell prompt of the reward screen: its callable is {+8 list, +0x10 count, +0x18 reward GUI}.
+        private const long RewardSellVtRva = 0x347FF78;
+
+        // Still on the item page this list belongs to (state 2 / 5 / 9 with the matching list) and an item left to sell.
+        private static bool RewardSellStillOpen(long copy, out string why)
+        {
+            long list = Mem.P(copy + 8), gui = Mem.P(copy + 0x18);
+            if (!Mem.R(copy + 0x10, out uint count) || count == 0 || count > 1000) { why = $"the list size {count} looks wrong"; return false; }
+            if (!Mem.Plausible(gui) || !Mem.R(gui + 0x28F0, out int state)) { why = "the reward screen cannot be read"; return false; }
+            long want = state == 2 ? 0x2A70 : state == 5 ? 0xC6B8 : state == 9 ? 0xCCF8 : -1;
+            if (want < 0 || list != gui + want) { why = $"the reward screen is in state 0x{state:X2}, no longer on that item page"; return false; }
+            var buf = new byte[count * 0x28];
+            if (!Mem.ReadBytes(list, buf)) { why = "the list cannot be read"; return false; }
+            for (int i = 0; i < count; i++)
+                if (BitConverter.ToUInt32(buf, i * 0x28 + 0x10) != 0) { why = null; return true; }
+            why = "nothing is left in the list";
+            return false;
         }
 
         private static int Stage() => ControlWatch.StageId();

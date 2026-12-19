@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.0, retire part.
+// DoubleConfirmSkip 1.0.1, retire part.
 //
 // Retiring (abandoning) a quest from the start menu needs no second press: shortly after the player chooses the retire
 // entry, the part chooses the first item of the small second list for the player, with the game's own code.

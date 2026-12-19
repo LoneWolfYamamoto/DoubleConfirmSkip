@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.0: the fixed lists of the yes/no part.
+// DoubleConfirmSkip 1.0.1: the fixed lists of the yes/no part.
 //
 // A "key" is the answer handler a Yes/No request carries: the vtable of the std::function callable at request+0x80,
 // written as an offset from the exe base ("exe+0x..." exactly as the log prints it). One key = one answer handler in the

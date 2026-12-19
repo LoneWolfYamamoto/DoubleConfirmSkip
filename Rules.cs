@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.0: pure rules (no game memory, no SharpPluginLoader calls), so they can be tested without the game.
+// DoubleConfirmSkip 1.0.1: pure rules (no game memory, no SharpPluginLoader calls), so they can be tested without the game.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
