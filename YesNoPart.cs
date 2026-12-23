@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1, yes/no part.
+// DoubleConfirmSkip 1.1.0, yes/no part.
 //
 // The game shows every Yes/No question through sMhGUI::DisplayYesNoDialog(sMhGUI*, request*) at RVA 0x1AE2050
 // (SharpPluginLoader: "Gui:DisplayYesNoDialog"). The request (0x90 bytes, copied by the game) holds the text at +0x08,
@@ -13,8 +13,9 @@
 //   AskKeys entry matches                                    -> shown, nothing recorded;
 //   text contains a BlockWords entry (tags stripped)          -> shown, nothing recorded;
 //   the player answered it No or Cancel once (declined file)  -> shown; with a hold key set (HoldKeyForNormal) it is
-//            wrapped like a new one, and a Yes with that key pressed after the prompt appeared (a key already held when it
-//            appeared does not count) takes it out of the declined file and learns it;
+//            wrapped like a new one, and a Yes with that key pressed after the prompt appeared takes it out of the declined
+//            file and learns it. A key already held when it appeared does not count (sprinting, the quest ticket), except
+//            one still held from the prompt just before it, where it counted (1.1.0; see Hold);
 //   learned (answered Yes once with this plugin)              -> NOT shown; on a later frame the plugin calls the
 //            question's own answer with Yes, using the "unsigned" value the game used when the player answered it;
 //   new      -> shown once. The answer is wrapped (like SharpPluginLoader's own dialogs do) so that when the player
@@ -274,10 +275,12 @@ namespace DoubleConfirmSkip
             public bool Done;
             public uint U;             // for automatic answers
             public long Frame;
+            public bool Wrapped;       // shown with our wrapper (a new or a declined prompt), not an automatic answer
             public bool WasDeclined;   // a declined prompt, wrapped for a Yes with the hold key
-            // the hold key for a declined prompt: only a press after the prompt appeared counts (a Shift still held for
-            // sprinting or from the quest ticket must not learn it). Read when it opens, then every frame (WatchHoldKey).
-            public bool HeldAtOpen, ReleasedSinceOpen;
+            // the hold key: only a press after the prompt appeared counts (a Shift still held for sprinting or from the quest
+            // ticket must not learn a declined prompt), or one carried over from the prompt before. Read when it opens,
+            // then every frame (WatchHoldKey). Kept for new prompts too: a press there carries over to the next prompt.
+            public bool HeldAtOpen, ReleasedSinceOpen, Carried;
             public long FreshDownMs;   // the last frame the key was down after the prompt appeared (0 = never)
         }
 
@@ -326,7 +329,7 @@ namespace DoubleConfirmSkip
             {
                 rec = MakeCopy(impl, key, text, kind);
                 if (rec == null) { act = YesNoVerdict.Pass; why = "could not copy the answer, shown without learning"; }
-                else rec.Full = full;
+                else { rec.Full = full; ReadHoldAtOpen(rec); }
             }
             else if (d.Declined && Env.HoldVk > 0)
             {
@@ -335,9 +338,11 @@ namespace DoubleConfirmSkip
                 if (copy != null)
                 {
                     rec = copy; rec.Full = full; rec.WasDeclined = true;
-                    rec.HeldAtOpen = Env.HoldKeyDown();
+                    ReadHoldAtOpen(rec);
                     act = YesNoVerdict.Learn;
-                    why += $"; a Yes with {Env.HoldName} pressed after it appeared learns it" + (rec.HeldAtOpen ? $" ({Env.HoldName} is held now)" : "");
+                    why += $"; a Yes with {Env.HoldName} pressed after it appeared learns it" +
+                           (rec.Carried ? $" ({Env.HoldName} is still held from the prompt before: that counts too)"
+                                        : rec.HeldAtOpen ? $" ({Env.HoldName} is held now)" : "");
                 }
             }
             W(head + "\n    -> " + why);
@@ -415,24 +420,46 @@ namespace DoubleConfirmSkip
             else W("the line on how to have it learned was not queued (8 lines are already waiting)");
         }
 
+        // ---------- the hold key ----------
         // a press of the hold key released longer ago than this does not count for the Yes
         internal const long FreshPressMs = 300;
 
-        // every frame (OnUpdate): the hold key for the declined prompts that are open now. A key down while another
-        // window is in front does not count (GetAsyncKeyState reads the keyboard for every window).
+        // A hold of the key that counted for the prompt answered Yes last. While it lasts (never let go; see
+        // Rules.HoldCarries) it counts for the next prompt too, so one press is enough for prompts that follow each other.
+        // Letting go ends it, also while the next prompt is already open.
+        private sealed class Hold { internal long Ms; internal double Walked; }
+        private volatile Hold _hold;
+
+        private bool HoldAlive(bool down)
+        {
+            var h = _hold;
+            return h != null && Rules.HoldCarries(down, _clock.ElapsedMilliseconds - h.Ms, Owner.Watch.Walked - h.Walked, ControlWatch.WalkUnits);
+        }
+
+        private void ReadHoldAtOpen(Rec r)
+        {
+            r.Wrapped = true;
+            r.HeldAtOpen = Env.HoldKeyDown();
+            r.Carried = r.HeldAtOpen && HoldAlive(Mem.GameInFront());
+        }
+
+        // every frame (OnUpdate): the hold key for the prompts that are open now, and for the hold that carries over. A key
+        // down while another window is in front does not count (GetAsyncKeyState reads the keyboard for every window).
         internal void WatchHoldKey()
         {
             if (Env.HoldVk == 0) return;
             List<Rec> open = null;
             lock (Owner._lock)
                 foreach (var x in _recs.Values)
-                    if (x.WasDeclined && !x.Done) (open ??= new List<Rec>()).Add(x);
-            if (open == null) return;
+                    if (x.Wrapped && !x.Done) (open ??= new List<Rec>()).Add(x);
+            if (open == null && _hold == null) return;
             bool down = Env.HoldKeyDown() && Mem.GameInFront();
+            if (!down) _hold = null;
+            if (open == null) return;
             long now = _clock.ElapsedMilliseconds;
             foreach (var x in open)
             {
-                if (!down) x.ReleasedSinceOpen = true;
+                if (!down) { x.ReleasedSinceOpen = true; x.Carried = false; }
                 else if (!x.HeldAtOpen || x.ReleasedSinceOpen) x.FreshDownMs = Math.Max(1, now);
             }
         }
@@ -595,6 +622,15 @@ namespace DoubleConfirmSkip
             try
             {
                 bool relearn = false;
+                // the hold key counts when it was pressed after the prompt appeared and held while answering (down now, or
+                // down within the last FreshPressMs), or when it is still held from the prompt before
+                bool down = Env.HoldKeyDown();
+                long nowMs = _clock.ElapsedMilliseconds;
+                bool counts = r.Wrapped && Rules.HoldCounts(down, r.HeldAtOpen, r.ReleasedSinceOpen, r.Carried,
+                                                            r.FreshDownMs > 0 ? nowMs - r.FreshDownMs : -1, FreshPressMs);
+                // set before the answer is passed on: the game may raise the next prompt from inside that call. Only a Yes
+                // carries over; a No or Cancel ends the hold.
+                _hold = a == 0 && counts && down ? new Hold { Ms = nowMs, Walked = Owner.Watch.Walked } : null;
                 if (a != 0)
                 {
                     // declined once: never learned, always shown (a Yes with the hold key held learns it later)
@@ -609,24 +645,20 @@ namespace DoubleConfirmSkip
                 }
                 else if (uPtr != 0 && IsDeclined(full))
                 {
-                    // declined before: learned only when the player pressed the hold key after the prompt appeared and
-                    // held it while answering Yes (down now, or down within the last FreshPressMs: the game may pass the
-                    // answer on a little after the click)
-                    bool down = Env.HoldKeyDown();
-                    long nowMs = _clock.ElapsedMilliseconds;
-                    bool fresh = r.WasDeclined && ((down && (!r.HeldAtOpen || r.ReleasedSinceOpen)) ||
-                                                   (r.FreshDownMs > 0 && nowMs - r.FreshDownMs <= FreshPressMs));
-                    if (fresh)
+                    // declined before: learned only when the hold key counts
+                    if (r.WasDeclined && counts)
                     {
                         lock (Owner._lock) _declined.Remove(full);
                         SaveDeclined();
-                        W($"UNDECLINED {full}: Yes with {Env.HoldName} pressed after the prompt appeared");
+                        W($"UNDECLINED {full}: Yes with {Env.HoldName} " +
+                          (r.Carried ? "still held from the prompt before" : "pressed after the prompt appeared"));
                         relearn = true;
                     }
                     else
                     {
                         W($"Yes to a declined prompt, not learned, still always shown" +
-                          (r.WasDeclined && down ? $" ({Env.HoldName} was already held when the prompt appeared)" : $" ({Env.HoldName} not pressed)"));
+                          (r.WasDeclined && down ? $" ({Env.HoldName} was already held when the prompt appeared)" :
+                           r.WasDeclined && r.HeldAtOpen ? $" ({Env.HoldName} was let go)" : $" ({Env.HoldName} not pressed)"));
                         DeclinedHint(r, full);
                     }
                 }

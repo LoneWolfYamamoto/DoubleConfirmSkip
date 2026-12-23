@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1, quest ticket part.
+// DoubleConfirmSkip 1.1.0, quest ticket part.
 //
 // Presses "accept" on the quest ticket (the paper ticket at the quest board / counter) by itself, with the Lucky Voucher
 // ALWAYS off.

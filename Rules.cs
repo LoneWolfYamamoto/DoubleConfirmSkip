@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1: pure rules (no game memory, no SharpPluginLoader calls), so they can be tested without the game.
+// DoubleConfirmSkip 1.1.0: pure rules (no game memory, no SharpPluginLoader calls), so they can be tested without the game.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -197,7 +197,7 @@ namespace DoubleConfirmSkip
         // ---------- retire: why the normal second list is used (null = automatic) ----------
 
         internal static string RetireWhyNormal(bool ready, bool enabled, bool retireEnabled, bool isStartMenu, bool holdsRetire,
-            int mainIdx, bool decideKnown, bool holdDown, string holdSetting, bool onlySolo, bool isSolo)
+            int mainIdx, bool decideKnown, bool holdDown, string holdSetting)
         {
             if (!ready) return "plugin not ready";
             if (!enabled) return "Enabled (master) is off";
@@ -207,9 +207,30 @@ namespace DoubleConfirmSkip
             if (mainIdx == -1) return "the second list is not open (sm+0x295C = -1)";
             if (!decideKnown) return "the second list's decide is not the known one";
             if (holdDown) return $"{holdSetting} is held";
-            if (onlySolo && !isSolo) return "OnlySolo is on and the quest is not solo";
             return null;
         }
+
+        // ---------- the hold key at a declined yes/no prompt ----------
+
+        // Does the hold key count for this Yes? down: held now; heldAtOpen: it was held when the prompt appeared;
+        // released: let go at least once since then; carried: when the prompt appeared, the key was still held from the
+        // prompt before (HoldCarries); freshAgoMs: how long ago a press made after the prompt appeared was last down
+        // (-1 = none), at most graceMs (the game may pass the answer on a little after the click).
+        // A carried hold has no such grace: letting go before the Yes is how a player leaves this prompt out.
+        internal static bool HoldCounts(bool down, bool heldAtOpen, bool released, bool carried, long freshAgoMs, long graceMs)
+        {
+            if (down && (!heldAtOpen || released)) return true;
+            if (down && carried) return true;
+            return freshAgoMs >= 0 && freshAgoMs <= graceMs;
+        }
+
+        // Does a hold that counted for one prompt still count for the prompt that opens now? Only while the key was never
+        // let go, and only for a prompt that really follows: soon after the answer, and before the hunter walked (the key
+        // is often the sprint key).
+        internal const long HoldCarryMs = 10000;
+
+        internal static bool HoldCarries(bool down, long sinceAnswerMs, double walkedSince, double walkLimit) =>
+            down && sinceAnswerMs >= 0 && sinceAnswerMs <= HoldCarryMs && walkedSince < walkLimit;
 
         // ---------- settings ----------
 
@@ -284,7 +305,7 @@ namespace DoubleConfirmSkip
                 // the quest ticket and retire settings are this version's defaults
                 c.AcceptEnabled = d.AcceptEnabled; c.AcceptOwn = d.AcceptOwn; c.AcceptJoin = d.AcceptJoin;
                 c.AcceptDelayFrames = d.AcceptDelayFrames; c.AcceptChat = d.AcceptChat;
-                c.RetireEnabled = d.RetireEnabled; c.RetireOnlySolo = d.RetireOnlySolo;
+                c.RetireEnabled = d.RetireEnabled;
                 parts.Add($"upgraded from version {v} ({(v == "4" ? "0.2.1" : "0.2.0")}): Enabled kept as the master switch, YesNoEnabled=true, " +
                           $"Language=ja, WriteLog=true, AskKeys=defaults" + (moved.Count > 0 ? " + BlockKeys [" + string.Join(", ", moved) + "]" : "") +
                           (skipped.Count > 0 ? ", BlockKeys not taken [" + string.Join(", ", skipped) + "]" : "") +

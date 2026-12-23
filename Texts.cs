@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1: chat lines and the localized log summary, in Japanese and English ("Language" in DoubleConfirmSkip.json).
+// DoubleConfirmSkip 1.1.0: chat lines and the localized log summary, in Japanese and English ("Language" in DoubleConfirmSkip.json).
 // The English strings are printable ASCII only: the chat font of an English game may lack Japanese glyphs.
 using System;
 using System.Collections.Generic;
@@ -37,8 +37,8 @@ namespace DoubleConfirmSkip
                                      "[Quest] Chose to join the quest for you."),
 
             // ---------- log summary line and state phrases ----------
-            ["log.summary"] = ("二重の確認をなくす 1.0.1：はい・いいえの確認は{yn}。クエストの受注は{accept}。リタイアの 2 回目の選択は{retire}。",
-                               "Skip Double Confirmations 1.0.1: yes/no prompts: {yn}; quest ticket: {accept}; retire second choice: {retire}."),
+            ["log.summary"] = ("二重の確認をなくす {ver}：はい・いいえの確認は{yn}。クエストの受注は{accept}。リタイアの 2 回目の選択は{retire}。",
+                               "Skip Double Confirmations {ver}: yes/no prompts: {yn}; quest ticket: {accept}; retire second choice: {retire}."),
             ["st.on"] = ("動いています", "on"),
             ["st.onSwitchedOff"] = ("切ってあります（DoubleConfirmSkip.json の設定）",
                                     "off (switched off in DoubleConfirmSkip.json)"),

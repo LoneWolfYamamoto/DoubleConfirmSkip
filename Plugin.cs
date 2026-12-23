@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1 "Skip Double Confirmations" (SharpPluginLoader 2.0, MHW:IB 15.23 = revision 421810)
+// DoubleConfirmSkip 1.1.0 "Skip Double Confirmations" (SharpPluginLoader 2.0, MHW:IB 15.23 = revision 421810)
 //
 // One plugin with three independent parts:
 //   yes/no prompts (YesNoPart.cs)  remembers a Yes/No prompt the player answered "Yes" once and from then on answers it
@@ -7,7 +7,8 @@
 //                                  AskKeys (selling, giving up an item, the Steamworks fuel) are shown until the player removes them.
 //   quest ticket   (AcceptPart.cs) presses "accept" on the quest ticket, the Lucky Voucher always unused.
 //   retire         (RetirePart.cs) chooses "retire and go back" in the small second list of the retire entry.
-// Holding HoldKeyForNormal (Shift) gives the normal ticket / second list.
+// Holding HoldKeyForNormal (Shift) gives the normal ticket / second list. In the yes/no part it is only used to have a
+// prompt remembered that was declined before; it never answers a prompt.
 //
 // Each part checks the game code it uses at startup, has its own hook(s) and its own switch (YesNoEnabled,
 // AcceptEnabled, RetireEnabled), and switches itself off alone when something does not match: a failed check or an
@@ -50,8 +51,8 @@ namespace DoubleConfirmSkip
         // own log file <plugin folder>\logs\DoubleConfirmSkip_<date>_<time>.log (read at load)
         public bool WriteLog { get; set; } = false;
         // quest ticket and retire: while this key is held, the normal screen is used; yes/no prompts: a declined prompt is
-        // learned by a Yes with this key pressed after the prompt appeared ("Shift", "Ctrl", "Alt", a letter, "F1".."F24",
-        // "0x10" style codes, or "None" for no key; read at load)
+        // learned by a Yes with this key pressed after the prompt appeared, or still held from the prompt just before it
+        // ("Shift", "Ctrl", "Alt", a letter, "F1".."F24", "0x10" style codes, or "None" for no key; read at load)
         public string HoldKeyForNormal { get; set; } = "Shift";
 
         // ---------- yes/no prompts ----------
@@ -83,8 +84,6 @@ namespace DoubleConfirmSkip
 
         // ---------- retire ----------
         public bool RetireEnabled { get; set; } = true;
-        // act only when nobody else is in the quest (off: also in a multiplayer quest)
-        public bool RetireOnlySolo { get; set; } = false;
 
         // the list of 0.2.x; read once at load (moved into AskKeys) and never written again
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -108,7 +107,7 @@ namespace DoubleConfirmSkip
     {
         public string Name => "DoubleConfirmSkip";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.1";
+        private const string Ver = "1.1.0";
 
         // hook signatures (four register arguments passed through unchanged)
         public delegate nint DisplayYesNoDialogFn(nint gui, nint request, nint a3, nint a4);
@@ -196,8 +195,11 @@ namespace DoubleConfirmSkip
             catch { return new PluginData(); }
         }
 
+        public void OnImGuiFreeRender() => EmbeddedModMenu.EmbeddedMenu.Draw();
+
         public void OnLoad()
         {
+            EmbeddedModMenu.EmbeddedMenu.Attach(this);
             string envError = null, configNote = "", logError = null;
             try
             {
@@ -343,7 +345,7 @@ namespace DoubleConfirmSkip
             var c = _config ?? new Config();
             bool en = Env.En;
             string Phrase(Part p) => Texts.StatePhrase(p.State, p.SwitchOn, en);
-            string summary = Texts.Get("log.summary", en, "yn", Phrase(Yn), "accept", Phrase(Accept), "retire", Phrase(Retire));
+            string summary = Texts.Get("log.summary", en, "ver", Ver, "yn", Phrase(Yn), "accept", Phrase(Accept), "retire", Phrase(Retire));
 
             var lines = new List<(string, string)>
             {
@@ -353,8 +355,8 @@ namespace DoubleConfirmSkip
                 ("main", $"settings: Enabled={c.Enabled} WriteLog={c.WriteLog} HoldKeyForNormal=\"{c.HoldKeyForNormal}\" ({Env.HoldNote}) | " +
                          $"yes/no: YesNoEnabled={c.YesNoEnabled} Mode={c.Mode} InferUnlearned={c.InferUnlearned} AutoDelayFrames={c.AutoDelayFrames} " +
                          $"ChatOnLearn={c.ChatOnLearn} ChatOnAuto={c.ChatOnAuto} | ticket: AcceptEnabled={c.AcceptEnabled} AcceptOwn={c.AcceptOwn} " +
-                         $"AcceptJoin={c.AcceptJoin} AcceptDelayFrames={c.AcceptDelayFrames} AcceptChat={c.AcceptChat} | retire: RetireEnabled={c.RetireEnabled} " +
-                         $"RetireOnlySolo={c.RetireOnlySolo}; config: {configNote}"),
+                         $"AcceptJoin={c.AcceptJoin} AcceptDelayFrames={c.AcceptDelayFrames} AcceptChat={c.AcceptChat} | retire: RetireEnabled={c.RetireEnabled}; " +
+                         $"config: {configNote}"),
                 ("main", summary),
             };
             var ignored = (c.AskKeys ?? new List<string>()).Where(s => Rules.ParseAskEntry(s) == null).ToList();
@@ -387,6 +389,7 @@ namespace DoubleConfirmSkip
         // ---------- unload ----------
         public void OnUnload()
         {
+            EmbeddedModMenu.EmbeddedMenu.Detach();
             foreach (var p in AllParts)
             {
                 try { if (p.State == "on") p.LogPending(); } catch { }
@@ -405,6 +408,7 @@ namespace DoubleConfirmSkip
 
         public void OnUpdate(float deltaTime)
         {
+            EmbeddedModMenu.EmbeddedMenu.Update();
             long frame;
             try { frame = Interlocked.Increment(ref Env.Frame); }
             catch { return; }

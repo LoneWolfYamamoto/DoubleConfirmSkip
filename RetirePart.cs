@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1, retire part.
+// DoubleConfirmSkip 1.1.0, retire part.
 //
 // Retiring (abandoning) a quest from the start menu needs no second press: shortly after the player chooses the retire
 // entry, the part chooses the first item of the small second list for the player, with the game's own code.
@@ -27,14 +27,13 @@
 // What the part does:
 //   Hook 1, "do option" exe+0x1ECDC30 (not hooked by SharpPluginLoader): it always calls the original first. After
 //   the original, if the id was 0x0C, the second list now holds the retire table and is open (sm+0x295C != -1),
-//   Enabled and RetireEnabled are on, the key HoldKeyForNormal is not held and (with RetireOnlySolo) nobody else is in
-//   the quest, it notes the start menu.
+//   Enabled and RetireEnabled are on and the key HoldKeyForNormal is not held, it notes the start menu.
 //   Hook 2, the start menu's own per-frame update exe+0x1ED0810 (not hooked by SharpPluginLoader). [C] Its only
 //   reference in the exe is the uGUIStartMenu vtable slot +0x260, which the GUI unit update exe+0x1FB6A70 (unit vtable
 //   +0x48) calls; [I] once per frame. It always calls the original first. Then, when a choice is noted for this start
 //   menu, it counts the updates; from the third update on (at least two frames after the list opened) it checks
 //   everything again (the switches, the key, the start menu vtable, the list still open with the same main index, the
-//   retire table, the cursor on 0x0D, the quest running and retire allowed, RetireOnlySolo, the menu flags, and the cheap
+//   retire table, the cursor on 0x0D, the quest running and retire allowed, the menu flags, and the cheap
 //   reads of the list's own press gate: list+0x173, item+0x628 bits 4 and 2, item+0x5B bit 0) and calls the game's
 //   decide exe+0x1ECAEB0(sm, index of 0x0D, item).
 //   Why the press is made from the start menu's update and not from SharpPluginLoader's OnUpdate: [C] OnUpdate runs on
@@ -81,7 +80,6 @@ namespace DoubleConfirmSkip
         private const long RetireRecordRva = 0x3FC0C40; // .data Quest page record {0x0C, 0x0C, 0xE7, 0x2DC}
         private const long StartMenuVtRva = 0x3481908;  // uGUIStartMenu vtable
         private const long SQuestPtrRva = 0x500ED30;    // pointer to sQuest
-        private const long NetPtrRva = 0x51C46B8;       // pointer to the network object that holds the sessions
         // Text files (GMD), log only. The game's text lookup exe+0x18BBDB0 maps text category 0x0B to [exe+0x5012E18]
         // (cm_start_menu: the labels, read by FormatOptionName at exe+0x1ED1C5F) and category 0x12 to [exe+0x5012E50]
         // (cm_help_text: HoverOption exe+0x1ED2300 queues the help lines with category 0x12).
@@ -101,9 +99,6 @@ namespace DoubleConfirmSkip
         // ---------- sQuest fields ----------
         private const int QId = 0x4C, QRank = 0x50, QPhase = 0x38, QState = 0x54, QEndType = 0x58, QFlags = 0x7E;
         private const int QStage = 0x291B0, QReason = 0x291D4, QBusy = 0x293B9, QRetireOk = 0x2A353;
-        // ---------- quest session (session 1) ----------
-        private const int NetSession1 = 0x260, SessData = 0x10, SessSlots = 0x380;
-        private const int DataOnline = 0xBFF0, DataMyIdx = 0xBFEC, DataHostIdx = 0xBFE8, DataMembers = 0x66D0, MemberSize = 0x130;
 
         private const int IdRetire = 0x0C, IdRetireHub = 0x0D;
         private const int AutoDelayUpdates = 2;         // start menu updates let pass after the choice; the press comes on the next
@@ -127,12 +122,6 @@ namespace DoubleConfirmSkip
             ("do option opens the second list", 0x1ECF0A3, new byte[] { 0x48, 0x8B, 0x93, 0x00, 0x29, 0x00, 0x00, 0x41, 0xB0, 0x01, 0x48, 0x8B, 0xCB, 0xE8, 0xDB, 0x69, 0x0E, 0x00, 0x83, 0xBB, 0x60, 0x29, 0x00, 0x00, 0xFF, 0x75 }),
             // the list: r9 = [list+0x128]; [list+0x173] check; rdx = [list+0x274]; r8 = [list+0x1E8]; rcx = [list+0x120]; r8 = [r8+rdx*8]
             ("list calls decide(owner, cursor, item)", 0xB750AD, new byte[] { 0x4C, 0x8B, 0x8B, 0x28, 0x01, 0x00, 0x00, 0x4D, 0x85, 0xC9, 0x74, 0x28, 0x40, 0x38, 0xAB, 0x73, 0x01, 0x00, 0x00, 0x75, 0x1C, 0x48, 0x63, 0x93, 0x74, 0x02, 0x00, 0x00, 0x4C, 0x8B, 0x83, 0xE8, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x8B, 0x20, 0x01, 0x00, 0x00, 0x4D, 0x8B, 0x04, 0xD0 }),
-            // the game's own "quest session online" check (read only by the part, never called)
-            ("quest session online check", 0x1B02720, new byte[] { 0x81, 0xFA, 0x80, 0x00, 0x00, 0x00, 0x75, 0x06, 0x8B, 0x91, 0xBC, 0x49, 0x05, 0x00, 0x83, 0xFA, 0x02, 0x73, 0x60, 0x4C, 0x8B, 0x05, 0x7E, 0x1F, 0x6C, 0x03, 0x33, 0xC0, 0x49, 0x8B, 0x88, 0x58, 0x02, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x75, 0x04, 0x8B, 0xC8, 0xEB, 0x04, 0x48, 0x8B, 0x49, 0x10, 0x4D, 0x8B, 0x80, 0x60, 0x02, 0x00, 0x00, 0x4D, 0x85, 0xC0, 0x74, 0x04, 0x49, 0x8B, 0x40, 0x10, 0x83, 0xFA, 0x01, 0x75, 0x0F, 0x48, 0x85, 0xC0, 0x74, 0x29, 0x0F, 0xB6, 0x80, 0xF0, 0xBF, 0x00, 0x00, 0x22, 0xC2, 0xC3 }),
-            // the game's own walk over the session member slots: slots [session+0x380], slot i at data+0x66D0+i*0x130, byte 0 = used
-            ("session member walk", 0x1AFE0A0, new byte[] { 0x48, 0x83, 0xEC, 0x28, 0x4C, 0x63, 0xCA, 0x85, 0xD2, 0x78, 0x6F, 0x41, 0x81, 0xF8, 0x80, 0x00, 0x00, 0x00, 0x75, 0x07, 0x44, 0x8B, 0x81, 0xBC, 0x49, 0x05, 0x00, 0x48, 0x8B, 0x0D, 0xF6, 0x65, 0x6C, 0x03, 0x41, 0x8B, 0xC0, 0x48, 0x8B, 0x84, 0xC1, 0x58, 0x02, 0x00, 0x00, 0x4C, 0x8B, 0x50, 0x10, 0x41, 0x81, 0xF8, 0x80, 0x00, 0x00, 0x00, 0x75, 0x07, 0x44, 0x8B, 0x81, 0xBC, 0x49, 0x05, 0x00, 0x41, 0x8B, 0xC0, 0x48, 0x8B, 0x8C, 0xC1, 0x58, 0x02, 0x00, 0x00, 0x48, 0x63, 0x91, 0x80, 0x03, 0x00, 0x00, 0x48, 0x85, 0xD2, 0x7E, 0x22, 0x33, 0xC0, 0x49, 0x8D, 0x8A, 0xD0, 0x66, 0x00, 0x00, 0x80, 0x39, 0x00, 0x74, 0x05, 0x49, 0x3B, 0xC1, 0x74, 0x16, 0x48, 0xFF, 0xC0, 0x48, 0x81, 0xC1, 0x30, 0x01, 0x00, 0x00, 0x48, 0x3B, 0xC2, 0x7C, 0xE7 }),
-            // the game's own "my member index in a session" (read only)
-            ("session member index", 0x1B007F0, new byte[] { 0x81, 0xFA, 0x80, 0x00, 0x00, 0x00, 0x75, 0x06, 0x8B, 0x91, 0xBC, 0x49, 0x05, 0x00, 0x48, 0x8B, 0x05, 0xB3, 0x3E, 0x6C, 0x03, 0x8B, 0xCA, 0x48, 0x8B, 0x84, 0xC8, 0x58, 0x02, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x10, 0x48, 0x8B, 0x40, 0x10, 0x48, 0x85, 0xC0, 0x74, 0x07, 0x8B, 0x80, 0xEC, 0xBF, 0x00, 0x00, 0xC3 }),
             // data: the retire second list {id, name, help, greyed help} x2, end 0x4C
             ("retire second list table", RetireTableRva, new byte[] { 0x0D, 0x00, 0x00, 0x00, 0xDB, 0x00, 0x00, 0x00, 0xE9, 0x00, 0x00, 0x00, 0x0A, 0x03, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00, 0x0D, 0x00, 0x00, 0x00, 0xE8, 0x00, 0x00, 0x00, 0x0B, 0x03, 0x00, 0x00, 0x4C, 0x00, 0x00, 0x00 }),
             ("Quest page record of the retire entry", RetireRecordRva, new byte[] { 0x0C, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0xE7, 0x00, 0x00, 0x00, 0xDC, 0x02, 0x00, 0x00 }),
@@ -192,7 +181,7 @@ namespace DoubleConfirmSkip
         private string HoldSetting => Env.HoldSetting;
 
         // ---------- startup check ----------
-        // The 25 checks decide; the 7 text checks run only when they passed and only switch the texts in the log.
+        // The 22 checks decide; the 7 text checks run only when they passed and only switch the texts in the log.
         internal override bool Verify(long exe, StringBuilder sb, out bool reloaded)
         {
             Failed.Clear();
@@ -403,15 +392,10 @@ namespace DoubleConfirmSkip
                 if (complete) _textsLogged = true; // otherwise read again the next time
             }
 
-            // read only; logged every time so that a retire with other hunters can be seen in the log
-            bool isSolo = Solo(out var solo);
-            head += $"\n    session: {(isSolo ? "solo" : "NOT solo")} ({solo})";
-
             var c = Cfg;
             string why = c == null ? "plugin not ready"
                 : Rules.RetireWhyNormal(Ready, c.Enabled, c.RetireEnabled, vt == exe + StartMenuVtRva, rec0 == exe + RetireTableRva && idx >= 0,
-                                        mainIdx, list != 0 && decide == exe + SubDecideRva && owner == sm, Env.HoldKeyDown(), HoldSetting,
-                                        c.RetireOnlySolo, isSolo);
+                                        mainIdx, list != 0 && decide == exe + SubDecideRva && owner == sm, Env.HoldKeyDown(), HoldSetting);
 
             if (why != null)
             {
@@ -459,31 +443,6 @@ namespace DoubleConfirmSkip
         }
 
         internal string FixedNote => $"fixed: press after {AutoDelayUpdates} start menu updates, at most {MaxTries} tries, dropped after {StaleFrames} frames";
-
-        // Session 1 is the quest session (SharpPluginLoader: SessionIndex.Quest). Read the way the game's own functions
-        // exe+0x1B02720 (online check) and exe+0x1AFE0A0 (member walk) read it. Any doubt counts as "not solo".
-        private bool Solo(out string note)
-        {
-            long net = Mem.P(Env.Exe + NetPtrRva);
-            if (net == 0) { note = "network object unreadable"; return false; }
-            if (!Mem.R(net + NetSession1, out long s1)) { note = "quest session pointer unreadable"; return false; }
-            if (s1 == 0) { note = "no quest session"; return true; }
-            if (!Mem.R(s1 + SessData, out long d1)) { note = "quest session data unreadable"; return false; }
-            if (d1 == 0) { note = "quest session has no data (not online)"; return true; }
-            if (!Mem.R(d1 + DataOnline, out byte on)) { note = "online flag unreadable"; return false; }
-            if ((on & 1) == 0) { note = $"quest session not online (flag 0x{on:X})"; return true; }
-            if (!Mem.R(s1 + SessSlots, out int slots) || slots <= 0 || slots > 16) { note = $"member slots {slots} unexpected"; return false; }
-            int used = 0;
-            for (int i = 0; i < slots; i++)
-            {
-                if (!Mem.R(d1 + DataMembers + (long)i * MemberSize, out byte b)) { note = $"member slot {i} unreadable"; return false; }
-                if (b != 0) used++;
-            }
-            Mem.R(d1 + DataMyIdx, out int me);
-            Mem.R(d1 + DataHostIdx, out int host);
-            note = $"online quest session: {used} of {slots} slots used, my index {me}, host index {host}";
-            return used <= 1;
-        }
 
         // The start menu texts (read only), to name the two items in the log. Each record is {id, label, help, greyed help}:
         // the label is read from cm_start_menu [exe+0x5012E18], the two help lines from cm_help_text [exe+0x5012E50]
@@ -566,7 +525,6 @@ namespace DoubleConfirmSkip
             { Stop(p, "sQuest cannot be read"); return; }
             if (phase != 2 || state != 2) { Stop(p, $"the quest is not running (phase {phase}, state {state})"); return; }
             if (retireOk == 0) { Stop(p, "retire is not allowed in this quest now (sQuest+0x2A353 = 0)"); return; }
-            if (c.RetireOnlySolo && !Solo(out var solo)) { Stop(p, $"OnlySolo is on and the quest is not solo ({solo})"); return; }
 
             if (!Mem.R(sm + SmFlags, out uint flags)) { Stop(p, "the menu flags cannot be read"); return; }
             Mem.R(list + ListState, out uint listState); // log only: bit 1 is set by the opener before the choice is noted

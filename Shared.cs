@@ -1,4 +1,4 @@
-// DoubleConfirmSkip 1.0.1: what the three parts share: safe memory reads, the environment (exe, folders, hold key, language,
+// DoubleConfirmSkip 1.1.0: what the three parts share: safe memory reads, the environment (exe, folders, hold key, language,
 // frame counter), the own log file, the chat queue and the common outline of a part.
 using System;
 using System.Collections.Generic;
